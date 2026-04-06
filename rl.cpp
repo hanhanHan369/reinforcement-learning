@@ -4,6 +4,7 @@
 #include <tuple>
 #include <random>
 #include <algorithm>
+#include <fstream>
 
 // 1. Define the 3D State Space
 struct State {
@@ -165,7 +166,7 @@ int main() {
             
             current_state = next_state;
             total_reward += reward;
-            done = is_done;
+            done =  is_done;
         }
         agent.decay_epsilon();
 
@@ -176,5 +177,56 @@ int main() {
     }
 
     std::cout << "Training Complete!" << std::endl;
+
+
+    
+// ---------------------------------------------------------
+    // 6. The Test Flight & Data Export (Inference)
+    // ---------------------------------------------------------
+    /* THE DOMAIN KNOWLEDGE:
+       - The Environment: A 10x10x10 3D grid representing a physical room.
+       - The Agent (Drone): Our Q-Learning model. It has just finished 5000 
+         episodes of trial-and-error and built a Q-Table (its "brain").
+       - The Obstacle: A dangerous "no-fly zone" from (2,2,2) to (4,4,4).
+       
+       We will now drop the drone at the start (0,0,0) and turn off its 
+       ability to explore (epsilon = 0). It must use purely what it learned 
+       to navigate to the target (9,9,9) and write its flight path to a file.
+    */
+    
+    std::cout << "\n=== Commencing Final Test Flight & Exporting Data ===" << std::endl;
+    
+    // Open a CSV file to record the flight path
+    std::ofstream outfile("drone_path.csv");
+    outfile << "x,y,z\n"; // Write the CSV column headers
+
+    State test_state = env.reset();
+    bool test_done = false;
+    int step_count = 0;
+
+    // Log the starting position to the file
+    outfile << test_state.x << "," << test_state.y << "," << test_state.z << "\n";
+
+    while (!test_done && step_count < 30) {
+        // Force the agent to pick the absolute best action from its Q-Table
+        Action best_action = agent.choose_action(test_state); 
+        auto [next_state, reward, is_done] = env.step(test_state, best_action);
+        
+        test_state = next_state;
+        test_done = is_done;
+        step_count++;
+
+        // Log the new 3D coordinate to our CSV file
+        outfile << test_state.x << "," << test_state.y << "," << test_state.z << "\n";
+    }
+
+    outfile.close(); // Save and close the file
+    
+    if (test_state == target) {
+        std::cout << "Target Reached! Flight path saved to 'drone_path.csv'." << std::endl;
+    } else {
+        std::cout << "Drone crashed or got lost." << std::endl;
+    }
+    
     return 0;
-}
+} 
